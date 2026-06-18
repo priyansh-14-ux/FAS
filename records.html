@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Records — FAS</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+.filter-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  margin-bottom: 20px;
+}
+
+.filter-row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.filter-field { min-width: 150px; }
+
+.quick-dates {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.quick-btn {
+  padding: 5px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.quick-btn:hover {
+  border-color: var(--border-hi);
+  color: var(--text-1);
+}
+
+.stats-mini {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 800px) { .stats-mini { grid-template-columns: repeat(2, 1fr); } }
+
+.stat-mini {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+}
+
+.stat-mini .val {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--text-1);
+}
+
+.stat-mini .lbl { font-size: 11px; color: var(--text-3); letter-spacing: 0.06em; text-transform: uppercase; margin-top: 3px; }
+
+/* Confidence bar */
+.conf-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.conf-bar {
+  flex: 1;
+  height: 4px;
+  background: var(--raised);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.conf-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--primary), var(--success));
+}
+
+.conf-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+  min-width: 32px;
+  text-align: right;
+}
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="nav-brand" href="/">
+    <div class="nav-logo">👁</div>
+    <span class="nav-title">FAS</span>
+  </a>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Dashboard</a>
+    <a class="nav-link" href="/session">Session</a>
+    <a class="nav-link" href="/register">Register</a>
+    <a class="nav-link" href="/directory">Directory</a>
+    <a class="nav-link active" href="/records">Records</a>
+  </div>
+  <div class="nav-actions">
+    <a href="/attendance/download/all" class="btn btn-outline btn-sm">📥 Export All</a>
+    <a href="/attendance/download/today" class="btn btn-primary btn-sm">📥 Export Today</a>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="container">
+
+    <div class="mb-6">
+      <div class="page-title">Attendance Records</div>
+      <div class="page-sub">Filter and review attendance logs by date, range or event type.</div>
+    </div>
+
+    <!-- Quick date filters -->
+    <div class="quick-dates">
+      <button class="quick-btn" onclick="setQuick('today')">Today</button>
+      <button class="quick-btn" onclick="setQuick('yesterday')">Yesterday</button>
+      <button class="quick-btn" onclick="setQuick('week')">This Week</button>
+      <button class="quick-btn" onclick="setQuick('month')">This Month</button>
+    </div>
+
+    <!-- Filter bar -->
+    <div class="filter-card">
+      <div class="filter-row">
+        <div class="filter-field">
+          <label class="form-label">From Date</label>
+          <input class="form-input" type="date" id="f-from">
+        </div>
+        <div class="filter-field">
+          <label class="form-label">To Date</label>
+          <input class="form-input" type="date" id="f-to">
+        </div>
+        <div class="filter-field" style="min-width:130px">
+          <label class="form-label">Event</label>
+          <select class="form-input" id="f-event">
+            <option value="">All Events</option>
+            <option value="IN">IN</option>
+            <option value="OUT">OUT</option>
+            <option value="SCAN">SCAN</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="applyFilter()">🔍 Filter</button>
+        <button class="btn btn-outline" onclick="resetFilter()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- Mini stats -->
+    <div class="stats-mini">
+      <div class="stat-mini">
+        <div class="val" id="s-total">—</div>
+        <div class="lbl">Total Logs</div>
+      </div>
+      <div class="stat-mini">
+        <div class="val" id="s-in" style="color:var(--success)">—</div>
+        <div class="lbl">Check IN</div>
+      </div>
+      <div class="stat-mini">
+        <div class="val" id="s-out" style="color:var(--danger)">—</div>
+        <div class="lbl">Check OUT</div>
+      </div>
+      <div class="stat-mini">
+        <div class="val" id="s-avg" style="color:var(--accent)">—</div>
+        <div class="lbl">Avg Confidence</div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Attendance Log</span>
+        <span class="card-count" id="rec-count">0 records</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Name</th>
+              <th>Roll No</th>
+              <th>Event</th>
+              <th>Confidence</th>
+            </tr>
+          </thead>
+          <tbody id="rec-tbody">
+            <tr><td colspan="7"><div class="empty-state"><div class="empty-icon">📋</div><p>Apply a filter to view records.</p></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function fmtDate(d) {
+  return d.toISOString().split('T')[0];
+}
+
+function setQuick(range) {
+  const today = new Date();
+  let from, to;
+  switch(range) {
+    case 'today':
+      from = to = fmtDate(today); break;
+    case 'yesterday':
+      const yd = new Date(today); yd.setDate(yd.getDate() - 1);
+      from = to = fmtDate(yd); break;
+    case 'week':
+      const mon = new Date(today); mon.setDate(today.getDate() - today.getDay() + 1);
+      from = fmtDate(mon); to = fmtDate(today); break;
+    case 'month':
+      from = fmtDate(new Date(today.getFullYear(), today.getMonth(), 1));
+      to   = fmtDate(today); break;
+  }
+  document.getElementById('f-from').value = from;
+  document.getElementById('f-to').value   = to;
+  applyFilter();
+}
+
+async function applyFilter() {
+  const from  = document.getElementById('f-from').value;
+  const to    = document.getElementById('f-to').value;
+  const event = document.getElementById('f-event').value;
+
+  if (!from || !to) { toast('Please select both dates.', 'error'); return; }
+
+  const params = new URLSearchParams({ start: from, end: to });
+  if (event) params.append('event', event);
+
+  try {
+    const res  = await fetch('/attendance/range?' + params);
+    const data = await res.json();
+    renderRecords(data.records);
+    updateStats(data.records);
+  } catch(e) {
+    toast('Failed to fetch records', 'error');
+  }
+}
+
+function resetFilter() {
+  document.getElementById('f-from').value  = '';
+  document.getElementById('f-to').value    = '';
+  document.getElementById('f-event').value = '';
+  document.getElementById('rec-tbody').innerHTML =
+    `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">📋</div><p>Apply a filter to view records.</p></div></td></tr>`;
+  ['s-total','s-in','s-out','s-avg'].forEach(id => document.getElementById(id).textContent = '—');
+  document.getElementById('rec-count').textContent = '0 records';
+}
+
+function renderRecords(records) {
+  const tbody = document.getElementById('rec-tbody');
+  document.getElementById('rec-count').textContent = records.length + ' records';
+
+  if (!records.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">📭</div><p>No records found for this range.</p></div></td></tr>`;
+    return;
+  }
+
+  const map = { IN: 'badge-green', OUT: 'badge-red', SCAN: 'badge-blue' };
+  tbody.innerHTML = records.map((r, i) => {
+    const conf = Math.round(r.confidence * 100);
+    return `
+      <tr>
+        <td class="text-muted text-mono">${i+1}</td>
+        <td class="text-mono text-sm">${r.day}</td>
+        <td class="text-mono text-sm">${r.ts}</td>
+        <td style="color:var(--text-1);font-weight:500">${r.name}</td>
+        <td class="text-mono text-sm">${r.roll_no}</td>
+        <td><span class="badge ${map[r.event]||'badge-purple'}">${r.event}</span></td>
+        <td>
+          <div class="conf-bar-wrap">
+            <div class="conf-bar"><div class="conf-fill" style="width:${conf}%"></div></div>
+            <span class="conf-val">${conf}%</span>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function updateStats(records) {
+  const total = records.length;
+  const inC   = records.filter(r => r.event === 'IN').length;
+  const outC  = records.filter(r => r.event === 'OUT').length;
+  const avg   = total ? Math.round(records.reduce((s,r) => s + r.confidence, 0) / total * 100) : 0;
+
+  document.getElementById('s-total').textContent = total;
+  document.getElementById('s-in').textContent    = inC;
+  document.getElementById('s-out').textContent   = outC;
+  document.getElementById('s-avg').textContent   = avg + '%';
+}
+
+// Auto-load today on page open
+window.addEventListener('DOMContentLoaded', () => setQuick('today'));
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Directory — FAS</title>
+<link rel="stylesheet" href="/static/shared.css">
+<style>
+.top-bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 20px 0;
+}
+
+.search-wrap {
+  flex: 1;
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  left: 12px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.search-input {
+  width: 100%;
+  padding: 10px 14px 10px 36px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-1);
+  font-family: var(--font-body);
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.search-input:focus {
+  border-color: var(--border-hi);
+  box-shadow: 0 0 0 3px rgba(124,58,237,0.15);
+}
+
+.search-input::placeholder { color: var(--text-3); }
+
+.avatar {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: #fff;
+}
+
+.person-name {
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.person-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2,0,8,0.75);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 2000;
+  backdrop-filter: blur(6px);
+  display: none;
+}
+
+.modal-overlay.open { display: flex; }
+
+.modal {
+  background: var(--card);
+  border: 1px solid var(--border-hi);
+  border-radius: var(--radius-lg);
+  padding: 32px;
+  max-width: 400px;
+  width: 90%;
+  text-align: center;
+}
+
+.modal-icon { font-size: 40px; margin-bottom: 16px; }
+
+.modal-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.modal-body { font-size: 14px; color: var(--text-2); margin-bottom: 24px; line-height: 1.6; }
+.modal-actions { display: flex; gap: 12px; justify-content: center; }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="nav-brand" href="/">
+    <div class="nav-logo">👁</div>
+    <span class="nav-title">FAS</span>
+  </a>
+  <div class="nav-links">
+    <a class="nav-link" href="/">Dashboard</a>
+    <a class="nav-link" href="/session">Session</a>
+    <a class="nav-link" href="/register">Register</a>
+    <a class="nav-link active" href="/directory">Directory</a>
+    <a class="nav-link" href="/records">Records</a>
+  </div>
+  <div class="nav-actions"></div>
+</nav>
+
+<div class="page">
+  <div class="container">
+
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <div class="page-title">Persons Directory</div>
+        <div class="page-sub">Manage all registered individuals.</div>
+      </div>
+      <a href="/register" class="btn btn-primary">＋ Register New</a>
+    </div>
+
+    <div class="top-bar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input class="search-input" id="search-input" placeholder="Search by name, roll no or user ID…" oninput="filterTable()">
+      </div>
+      <button class="btn btn-outline" onclick="loadPersons()">↺ Refresh</button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">Registered Persons</span>
+        <span class="card-count" id="dir-count">loading…</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Person</th>
+              <th>Roll No</th>
+              <th>User ID</th>
+              <th>Registered</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dir-tbody">
+            <tr><td colspan="7"><div class="empty-state"><div class="empty-icon">⏳</div><p>Loading…</p></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Confirm modal -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-icon">⚠️</div>
+    <div class="modal-title">Deactivate Person</div>
+    <div class="modal-body" id="modal-body">Are you sure you want to deactivate this person?</div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-danger" id="modal-confirm">Deactivate</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+let allPersons = [];
+let filteredPersons = [];
+let pendingRoll = null;
+
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+function initials(name) {
+  return name.split(' ').map(w => w[0]).join('').substring(0,2).toUpperCase();
+}
+
+async function loadPersons() {
+  try {
+    const res = await fetch('/persons?t=' + Date.now());
+    const data = await res.json();
+    allPersons = data.persons;
+    filteredPersons = [...allPersons];
+    renderTable(filteredPersons);
+    document.getElementById('dir-count').textContent = data.count + ' persons';
+  } catch(e) {
+    document.getElementById('dir-tbody').innerHTML =
+      `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">❌</div><p>Could not load. Is the server running?</p></div></td></tr>`;
+  }
+}
+
+function renderTable(persons) {
+  filteredPersons = persons;
+  const tbody = document.getElementById('dir-tbody');
+  if (!persons.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="empty-icon">👤</div><p>No persons registered yet.</p></div></td></tr>`;
+    document.getElementById('dir-count').textContent = '0 persons';
+    return;
+  }
+  tbody.innerHTML = persons.map((p, i) => `
+    <tr>
+      <td class="text-muted text-mono">${i+1}</td>
+      <td>
+        <div class="person-cell">
+          <div class="avatar">${initials(p.name)}</div>
+          <span class="person-name">${p.name}</span>
+        </div>
+      </td>
+      <td class="text-mono text-sm">${p.roll_no}</td>
+      <td class="text-mono text-sm text-muted">${p.user_id}</td>
+      <td class="text-sm text-muted">${p.created_at ? p.created_at.substring(0,10) : '—'}</td>
+      <td><span class="badge badge-green">● Active</span></td>
+      <td>
+        <button class="btn btn-danger btn-sm" onclick="confirmDeactivate(${i})">Deactivate</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function filterTable() {
+  const q = document.getElementById('search-input').value.toLowerCase();
+  const filtered = allPersons.filter(p =>
+    p.name.toLowerCase().includes(q) ||
+    p.roll_no.toLowerCase().includes(q) ||
+    p.user_id.toLowerCase().includes(q)
+  );
+  renderTable(filtered);
+  document.getElementById('dir-count').textContent = filtered.length + ' of ' + allPersons.length;
+}
+
+function confirmDeactivate(index) {
+  const p = filteredPersons[index];
+  pendingRoll = p.roll_no;
+  document.getElementById('modal-body').textContent =
+    `Are you sure you want to deactivate "${p.name}" (${p.roll_no})? They will no longer be recognised by the system.`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('modal-confirm').onclick = doDeactivate;
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  pendingRoll = null;
+}
+
+async function doDeactivate() {
+  if (!pendingRoll) return;
+  const roll = pendingRoll;
+  closeModal();
+  try {
+    const res = await fetch(`/persons/${encodeURIComponent(roll)}`, { method: 'DELETE' });
+    if (res.ok) {
+      toast('Person deactivated successfully.', 'success');
+      // Remove from local arrays immediately so UI updates instantly
+      allPersons = allPersons.filter(p => p.roll_no !== roll);
+      filteredPersons = filteredPersons.filter(p => p.roll_no !== roll);
+      renderTable(filteredPersons);
+      document.getElementById('dir-count').textContent = filteredPersons.length + ' persons';
+      // Reload from server after 1 second to confirm
+      setTimeout(loadPersons, 1000);
+    } else {
+      const err = await res.json();
+      toast('Failed: ' + (err.detail || res.status), 'error');
+    }
+  } catch(e) {
+    toast('Server error: ' + e.message, 'error');
+  }
+}
+
+loadPersons();
+</script>
+</body>
+</html>
